@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CANDIDATE_SOURCES } from "@/modules/candidates/candidate-options";
+import { validateRegistration } from "@/modules/candidates/candidate.validation";
 import { describeMatchReason, type MatchReason } from "@/modules/candidates/duplicate-match";
 import type { ExtractionResult } from "@/modules/parsing/extraction";
 
@@ -217,44 +218,66 @@ function ReviewDrawer({
   const [matches, setMatches] = useState<DuplicateMatch[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [choiceId, setChoiceId] = useState<string | null>(null);
+  const [problems, setProblems] = useState<string[]>([]);
 
   function update(field: "fullName" | "email" | "phone1" | "phone2" | "location" | "pincode" | "designation" | "company" | "previousCompanies" | "experienceYears" | "notes", value: string) {
     onChange({ ...draft, [field]: value });
     setMatches(null);
+    setProblems((current) => current.filter((problem) => fieldForProblem(problem) !== field));
+  }
+
+  function problemsFor(draftToCheck: ReviewDraft) {
+    const parsed = validateRegistration(payloadFromDraft(draftToCheck, pendingUploadId));
+    return parsed.ok ? [] : parsed.errors;
   }
 
   async function register(decision: "create" | "attach", extra?: { candidateId?: string; updateExisting?: boolean; overrideDuplicateFile?: boolean }) {
+    const found = problemsFor(draft);
+    if (found.length > 0) {
+      setProblems(found);
+      return;
+    }
+
     setSaving(true);
     onMessage(null);
+    setProblems([]);
     const response = await fetch(decision === "attach" && extra?.candidateId ? `/api/candidates/${extra.candidateId}/resumes` : "/api/candidates", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...payloadFromDraft(draft, pendingUploadId), decision, ...extra }),
     });
-    const body = (await response.json().catch(() => null)) as { error?: string; code?: string; candidateId?: string } | null;
+    const body = (await response.json().catch(() => null)) as { error?: string; code?: string; candidateId?: string; errors?: string[] } | null;
     setSaving(false);
     if (!response.ok || !body?.candidateId) {
       if (body?.code === "duplicate_file") {
         setChoiceId(extra?.candidateId ?? choiceId);
       }
-      onMessage(body?.error ?? "The candidate could not be registered.");
+      const nextProblems = body?.errors?.length ? body.errors : [body?.error ?? "The candidate could not be registered."];
+      setProblems(nextProblems);
       return;
     }
     router.push(`/candidates/${body.candidateId}`);
   }
 
   async function checkDuplicates() {
+    const found = problemsFor(draft);
+    if (found.length > 0) {
+      setProblems(found);
+      return;
+    }
+
     setSaving(true);
     onMessage(null);
+    setProblems([]);
     const response = await fetch("/api/candidates/duplicates", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payloadFromDraft(draft, pendingUploadId)),
     });
-    const body = (await response.json().catch(() => null)) as { error?: string; matches?: DuplicateMatch[] } | null;
+    const body = (await response.json().catch(() => null)) as { error?: string; errors?: string[]; matches?: DuplicateMatch[] } | null;
     setSaving(false);
     if (!response.ok || !body?.matches) {
-      onMessage(body?.error ?? "Possible duplicates could not be checked.");
+      setProblems(body?.errors?.length ? body.errors : [body?.error ?? "Possible duplicates could not be checked."]);
       return;
     }
     if (body.matches.length === 0) {
@@ -273,35 +296,42 @@ function ReviewDrawer({
         </Button>
       </div>
       <p className="mt-2 text-sm text-muted-foreground">
-        {note} Edit anything that looks wrong, then register the candidate. Nothing is saved as a
-        candidate until you confirm it.
+        {note} Fields marked required must be filled, or marked as not in the resume. Nothing is saved as a candidate until you confirm it.
       </p>
+      {problems.length > 0 ? (
+        <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {problems.map((problem) => (
+            <p key={problem}>{problem}</p>
+          ))}
+        </div>
+      ) : null}
       <div className="mt-5 grid gap-3">
-        <Field label="Full name" value={draft.fullName} onChange={(value) => update("fullName", value)} />
-        <Field label="Email" value={draft.email} onChange={(value) => update("email", value)} />
-        <Field label="Phone 1" value={draft.phone1} onChange={(value) => update("phone1", value)} />
+        <Field label="Full name" required value={draft.fullName} error={problemFor(problems, "fullName")} onChange={(value) => update("fullName", value)} />
+        <Field label="Email" required value={draft.email} error={problemFor(problems, "email")} onChange={(value) => update("email", value)} />
+        <Field label="Phone 1" required value={draft.phone1} error={problemFor(problems, "phone1")} onChange={(value) => update("phone1", value)} />
         <Field label="Phone 2" value={draft.phone2} onChange={(value) => update("phone2", value)} />
-        <Field label="Current location" value={draft.location} onChange={(value) => update("location", value)} disabled={draft.locationNotProvided} />
+        <Field label="Current location" required value={draft.location} error={problemFor(problems, "location")} onChange={(value) => update("location", value)} disabled={draft.locationNotProvided} />
         <Check label="Location was not in the resume" checked={draft.locationNotProvided} onChange={(locationNotProvided) => onChange({ ...draft, locationNotProvided, location: locationNotProvided ? "" : draft.location })} />
-        <Field label="Pincode" value={draft.pincode} onChange={(value) => update("pincode", value)} />
-        <Field label="Current designation" value={draft.designation} onChange={(value) => update("designation", value)} disabled={draft.designationNotProvided} />
+        <Field label="Pincode" value={draft.pincode} error={problemFor(problems, "pincode")} onChange={(value) => update("pincode", value)} />
+        <Field label="Current designation" required value={draft.designation} error={problemFor(problems, "designation")} onChange={(value) => update("designation", value)} disabled={draft.designationNotProvided} />
         <Check label="Designation was not in the resume" checked={draft.designationNotProvided} onChange={(designationNotProvided) => onChange({ ...draft, designationNotProvided, designation: designationNotProvided ? "" : draft.designation })} />
         <Field label="Current company" value={draft.company} onChange={(value) => update("company", value)} />
         <Field label="Previous companies" value={draft.previousCompanies} onChange={(value) => update("previousCompanies", value)} />
-        <Field label="Experience (years)" value={draft.experienceYears} onChange={(value) => update("experienceYears", value)} disabled={draft.experienceNotProvided} />
+        <Field label="Experience (years)" required value={draft.experienceYears} error={problemFor(problems, "experienceYears")} onChange={(value) => update("experienceYears", value)} disabled={draft.experienceNotProvided} />
         <Check label="Experience was not in the resume" checked={draft.experienceNotProvided} onChange={(experienceNotProvided) => onChange({ ...draft, experienceNotProvided, experienceYears: experienceNotProvided ? "" : draft.experienceYears })} />
-        <SkillField skills={draft.skills} disabled={draft.skillsNotProvided} onChange={onSkillsChange} />
+        <SkillField skills={draft.skills} disabled={draft.skillsNotProvided} error={problemFor(problems, "skills")} onChange={onSkillsChange} />
         <Check label="No skills were listed" checked={draft.skillsNotProvided} onChange={(skillsNotProvided) => { onChange({ ...draft, skillsNotProvided, skills: skillsNotProvided ? [] : draft.skills }); if (skillsNotProvided) onSkillsChange([]); }} />
-        <EducationField entries={draft.education} disabled={draft.educationNotProvided} onChange={(education) => onChange({ ...draft, education })} />
+        <EducationField entries={draft.education} disabled={draft.educationNotProvided} error={problemFor(problems, "education")} onChange={(education) => onChange({ ...draft, education })} />
         <Check label="Education was not in the resume" checked={draft.educationNotProvided} onChange={(educationNotProvided) => onChange({ ...draft, educationNotProvided, education: educationNotProvided ? [] : draft.education.length ? draft.education : [{ qualification: "", institution: "", year: "" }] })} />
         <label className="grid gap-1 text-sm">
-          <span className="font-medium">Source</span>
-          <select value={draft.source} onChange={(event) => onChange({ ...draft, source: event.target.value })} className="h-9 rounded-lg border bg-background px-3">
+          <span className="font-medium">Source <span className="text-destructive">*</span></span>
+          <select value={draft.source} onChange={(event) => { onChange({ ...draft, source: event.target.value }); setProblems((current) => current.filter((problem) => fieldForProblem(problem) !== "source")); }} className={`h-9 rounded-lg border bg-background px-3 ${problemFor(problems, "source") ? "border-destructive" : ""}`}>
             <option value="">Choose a source</option>
             {CANDIDATE_SOURCES.map((source) => (
               <option key={source.value} value={source.value}>{source.label}</option>
             ))}
           </select>
+          {problemFor(problems, "source") ? <span className="text-xs text-destructive">{problemFor(problems, "source")}</span> : null}
         </label>
         <label className="grid gap-1 text-sm">
           <span className="font-medium">Notes</span>
@@ -352,21 +382,30 @@ function Field({
   value,
   onChange,
   disabled = false,
+  required = false,
+  error,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  required?: boolean;
+  error?: string;
 }) {
   return (
     <label className="grid gap-1 text-sm">
-      <span className="font-medium">{label}</span>
+      <span className="font-medium">
+        {label}
+        {required ? <span className="text-destructive"> *</span> : null}
+      </span>
       <input
         value={value}
         disabled={disabled}
+        aria-invalid={error ? true : undefined}
         onChange={(event) => onChange(event.target.value)}
-        className="h-9 rounded-lg border bg-background px-3 disabled:opacity-50"
+        className={`h-9 rounded-lg border bg-background px-3 disabled:opacity-50 ${error ? "border-destructive" : ""}`}
       />
+      {error ? <span className="text-xs text-destructive">{error}</span> : null}
     </label>
   );
 }
@@ -383,10 +422,12 @@ function Check({ label, checked, onChange }: { label: string; checked: boolean; 
 function SkillField({
   skills,
   disabled,
+  error,
   onChange,
 }: {
   skills: string[];
   disabled: boolean;
+  error?: string;
   onChange: (skills: string[]) => void;
 }) {
   const [entry, setEntry] = useState("");
@@ -408,7 +449,8 @@ function SkillField({
 
   return (
     <div className="grid gap-2 text-sm">
-      <span className="font-medium">Skills</span>
+      <span className="font-medium">Skills <span className="text-destructive">*</span></span>
+      {error ? <span className="text-xs text-destructive">{error}</span> : null}
       <p className="text-xs text-muted-foreground">Each skill is stored as its own item.</p>
       <div className="flex flex-wrap gap-2">
         {skills.map((skill) => (
@@ -450,10 +492,12 @@ function SkillField({
 function EducationField({
   entries,
   disabled,
+  error,
   onChange,
 }: {
   entries: EducationDraft[];
   disabled: boolean;
+  error?: string;
   onChange: (entries: EducationDraft[]) => void;
 }) {
   const rows = entries.length > 0 ? entries : [{ qualification: "", institution: "", year: "" }];
@@ -464,7 +508,8 @@ function EducationField({
 
   return (
     <div className="grid gap-2 text-sm">
-      <span className="font-medium">Education</span>
+      <span className="font-medium">Education <span className="text-destructive">*</span></span>
+      {error ? <span className="text-xs text-destructive">{error}</span> : null}
       {rows.map((entry, index) => (
         <div key={index} className="grid gap-2">
           <input value={entry.qualification} disabled={disabled} placeholder="Qualification" onChange={(event) => update(index, "qualification", event.target.value)} className="h-9 rounded-lg border bg-background px-3 disabled:opacity-50" />
@@ -551,6 +596,24 @@ function draftFromExtraction(result: ExtractionResult): ReviewDraft {
     education: education.length > 0 ? education : emptyDraft.education,
     experienceYears: result.experienceYears.value == null ? "" : String(result.experienceYears.value),
   };
+}
+
+function fieldForProblem(problem: string) {
+  if (problem.startsWith("Full name")) return "fullName";
+  if (problem.startsWith("Enter a real email") || problem.startsWith("Add an email")) return "email";
+  if (problem.includes("phone")) return "phone1";
+  if (problem.includes("location")) return "location";
+  if (problem.startsWith("Pincode")) return "pincode";
+  if (problem.includes("designation")) return "designation";
+  if (problem.includes("Experience") || problem.includes("experience")) return "experienceYears";
+  if (problem.includes("skill")) return "skills";
+  if (problem.includes("qualification") || problem.includes("education")) return "education";
+  if (problem.includes("came from")) return "source";
+  return null;
+}
+
+function problemFor(problems: string[], field: string) {
+  return problems.find((problem) => fieldForProblem(problem) === field);
 }
 
 function noteForStatus(status: string | undefined) {
