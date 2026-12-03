@@ -13,12 +13,14 @@ import type { UserRecord } from "@/modules/users/user.model";
 export class CandidateServiceError extends Error {
   readonly status: number;
   readonly code?: string;
+  readonly errors?: string[];
 
-  constructor(status: number, message: string, code?: string) {
+  constructor(status: number, message: string, code?: string, errors?: string[]) {
     super(message);
     this.name = "CandidateServiceError";
     this.status = status;
     this.code = code;
+    this.errors = errors;
   }
 }
 
@@ -415,7 +417,12 @@ async function rejectDuplicateFile(candidateId: string, sha256: string, override
 function parseDraft(input: RegistrationInput) {
   const parsed = validateRegistration(input);
   if (!parsed.ok) {
-    throw new CandidateServiceError(400, parsed.errors[0] ?? "The candidate details are incomplete.");
+    throw new CandidateServiceError(
+      400,
+      parsed.errors[0] ?? "The candidate details are incomplete.",
+      undefined,
+      parsed.errors,
+    );
   }
   return parsed.value;
 }
