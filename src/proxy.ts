@@ -18,7 +18,7 @@ function getAuthProxy() {
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
   if (!process.env.AUTH_SECRET) {
     const { pathname } = request.nextUrl;
-    if (pathname === "/login") {
+    if (pathname === "/login" || pathname === "/privacy" || pathname === "/terms") {
       return NextResponse.next();
     }
 
