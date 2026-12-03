@@ -25,6 +25,7 @@ export const authConfig = {
 
       if (
         pathname.startsWith("/api/auth") ||
+        pathname === "/" ||
         pathname === "/login" ||
         pathname === "/privacy" ||
         pathname === "/terms"
