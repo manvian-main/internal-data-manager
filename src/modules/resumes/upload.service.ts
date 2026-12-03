@@ -44,7 +44,12 @@ export async function createUploadSession(
     throw new UploadServiceError(400, decision.reason);
   }
 
-  const selected = await ensureConfiguredDriveAccount();
+  let selected: Awaited<ReturnType<typeof ensureConfiguredDriveAccount>>;
+  try {
+    selected = await ensureConfiguredDriveAccount();
+  } catch (error) {
+    throw toUploadError(error);
+  }
   if (!selected) {
     throw new UploadServiceError(409, "Resume storage is not configured on the server.");
   }
@@ -259,8 +264,23 @@ async function findOwnedPendingUpload(user: UserRecord, pendingUploadId: string)
 }
 
 function toUploadError(error: unknown) {
-  if (error instanceof UploadServiceError || error instanceof StorageReauthError) {
+  if (error instanceof UploadServiceError) {
     return error;
+  }
+
+  if (error instanceof StorageReauthError) {
+    return new UploadServiceError(409, "The server Drive credential was rejected. Replace GOOGLE_DRIVE_REFRESH_TOKEN on the host.");
+  }
+
+  const message = error instanceof Error ? error.message : "";
+  if (/health check/i.test(message)) {
+    return new UploadServiceError(502, "The server Drive credential could not be verified. Replace GOOGLE_DRIVE_REFRESH_TOKEN on the host.");
+  }
+  if (/access token|refresh token|Drive credential/i.test(message)) {
+    return new UploadServiceError(502, "Google rejected the server Drive credential. Replace GOOGLE_DRIVE_REFRESH_TOKEN on the host.");
+  }
+  if (/Mongo|ServerSelection|ECONN|whitelist/i.test(message)) {
+    return new UploadServiceError(503, "The candidate database could not be reached from the host.");
   }
 
   return new UploadServiceError(502, "Drive could not open an upload session.");
