@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { LegalDocument, LegalSection } from "@/components/legal/legal-document";
+import { applicationName, productName } from "@/lib/brand";
 
 export const metadata: Metadata = {
-  title: "Terms of Service · Resume Repository",
-  description: "Terms for using the internal Resume Repository.",
+  title: `Terms of Service · ${applicationName}`,
+  description: `Terms for using ${productName}, operated by ${applicationName}.`,
 };
 
 export default function TermsPage() {
@@ -11,8 +12,8 @@ export default function TermsPage() {
     <LegalDocument title="Terms of Service">
       <LegalSection title="This is an internal service">
         <p>
-          Resume Repository is operated by Manvian for its recruitment team. These terms apply to
-          anyone who signs in. The application is not offered to the public.
+          {applicationName} operates {productName} for Manvian’s recruitment team. These terms apply
+          to anyone who signs in. The application is not offered to the public.
         </p>
       </LegalSection>
       <LegalSection title="Who may use it">
