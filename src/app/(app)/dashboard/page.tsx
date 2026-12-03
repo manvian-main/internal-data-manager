@@ -56,6 +56,14 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
         <FilterField name="city" label="City" defaultValue={query.city} />
         <FilterField name="company" label="Company" defaultValue={query.company} />
         <label className="grid gap-1 text-sm">
+          <span className="font-medium">Min experience</span>
+          <input name="minExperience" type="number" min={0} max={60} defaultValue={query.minExperience ?? ""} placeholder="Years" className="h-9 rounded-lg border bg-background px-3" />
+        </label>
+        <label className="grid gap-1 text-sm">
+          <span className="font-medium">Max experience</span>
+          <input name="maxExperience" type="number" min={0} max={60} defaultValue={query.maxExperience ?? ""} placeholder="Years" className="h-9 rounded-lg border bg-background px-3" />
+        </label>
+        <label className="grid gap-1 text-sm">
           <span className="font-medium">Status</span>
           <select name="status" defaultValue={query.status ?? ""} className="h-9 rounded-lg border bg-background px-3">
             <option value="">Any status</option>

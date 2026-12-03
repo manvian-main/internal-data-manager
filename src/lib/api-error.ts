@@ -19,7 +19,10 @@ export function toApiError(error: unknown) {
   }
 
   if (error instanceof CandidateServiceError) {
-    return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+    return NextResponse.json(
+      { error: error.message, code: error.code, errors: error.errors },
+      { status: error.status },
+    );
   }
 
   if (error instanceof StorageReauthError) {
