@@ -23,7 +23,12 @@ export const authConfig = {
     authorized({ auth, request }) {
       const { pathname } = request.nextUrl;
 
-      if (pathname.startsWith("/api/auth") || pathname === "/login") {
+      if (
+        pathname.startsWith("/api/auth") ||
+        pathname === "/login" ||
+        pathname === "/privacy" ||
+        pathname === "/terms"
+      ) {
         return true;
       }
 
