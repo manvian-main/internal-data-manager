@@ -184,4 +184,11 @@ export function clearDriveAccessToken(accountId: string) {
   accessTokens.delete(accountId);
 }
 
+export function rememberDriveAccessToken(accountId: string, accessToken: string, expiresIn: number) {
+  accessTokens.set(accountId, {
+    token: accessToken,
+    expiresAt: Date.now() + expiresIn * 1000,
+  });
+}
+
 export { StorageReauthError, isQuotaError, getDriveProfile, ensureFolder };
