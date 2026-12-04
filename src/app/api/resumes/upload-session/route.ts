@@ -4,6 +4,8 @@ import { jsonError, toApiError } from "@/lib/api-error";
 import { requireApiUser } from "@/modules/auth/current-user";
 import { createUploadSession } from "@/modules/resumes/upload.service";
 
+export const maxDuration = 60;
+
 const uploadRequestSchema = z.object({
   fileName: z.string().trim().min(1).max(255),
   mimeType: z.string().trim().max(200),
