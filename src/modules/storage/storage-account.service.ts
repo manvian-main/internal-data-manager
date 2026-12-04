@@ -10,6 +10,7 @@ import {
 import {
   clearDriveAccessToken,
   googleDriveProvider,
+  rememberDriveAccessToken,
   StorageReauthError,
 } from "@/modules/storage/google-drive/google-drive.provider";
 import { ensureFolder, ROOT_FOLDER_NAME } from "@/modules/storage/google-drive/google-drive.upload";
@@ -48,7 +49,7 @@ export function ensureConfiguredDriveAccount(): Promise<StorageAccountSummary | 
 }
 
 async function activateServerDriveAccount(refreshToken: string): Promise<StorageAccountSummary> {
-  const { accessToken } = await refreshAccessToken(refreshToken);
+  const { accessToken, expiresIn } = await refreshAccessToken(refreshToken);
   const profile = await getDriveProfile(accessToken);
   if (!profile.email) {
     throw new Error("Google did not return an account email for the server Drive credential");
@@ -56,7 +57,7 @@ async function activateServerDriveAccount(refreshToken: string): Promise<Storage
 
   const rootFolderId = await ensureFolder(accessToken, ROOT_FOLDER_NAME);
   const env = getStorageEnv();
-  const account = await upsertStorageAccount({
+  const saved = await upsertStorageAccount({
     googleAccountEmail: profile.email,
     googleSubjectId: profile.subjectId,
     displayName: profile.email,
@@ -66,14 +67,9 @@ async function activateServerDriveAccount(refreshToken: string): Promise<Storage
     capacityBytes: profile.capacityBytes,
     usedBytes: profile.usedBytes,
   });
-  clearDriveAccessToken(account.id);
-
-  const health = await runStorageHealthCheck(account.id);
-  if (!health.ok) {
-    throw new Error("The server Drive credential failed its health check");
-  }
-
-  return health.account;
+  const account = (await updateStorageAccount(saved.id, { status: "active" })) ?? saved;
+  rememberDriveAccessToken(account.id, accessToken, expiresIn);
+  return account;
 }
 
 export function beginStorageConnection(user: UserRecord): { url: string; state: string } {
